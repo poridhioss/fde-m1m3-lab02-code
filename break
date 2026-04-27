@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -e
+
+usage() {
+  echo "Usage: ./break {bad-env|promql-typo|psql-creds|empty-logs|reset}"
+  exit 1
+}
+
+[[ $# -eq 1 ]] || usage
+
+case "$1" in
+  bad-env)
+    sed -i 's|^DATABASE_URL=|#DATABASE_URL=|' .env
+    docker compose up -d --force-recreate api >/dev/null 2>&1 || true
+    echo "Fault applied: bad-env"
+    echo "  DATABASE_URL is now commented out in .env."
+    echo "  Try: docker compose ps  and  docker compose logs api"
+    ;;
+  promql-typo)
+    sed -i 's|http_requests_total|http_request_total|g' queries/request_rate.sh
+    echo "Fault applied: promql-typo"
+    echo "  queries/request_rate.sh now greps for the wrong metric name."
+    echo "  Try: bash queries/request_rate.sh"
+    ;;
+  psql-creds)
+    sed -i 's|PGPASSWORD="app"|PGPASSWORD="wrongpass"|' scripts/check_orders.sh
+    echo "Fault applied: psql-creds"
+    echo "  scripts/check_orders.sh now uses the wrong password."
+    echo "  Try: bash scripts/check_orders.sh"
+    ;;
+  empty-logs)
+    sed -i 's|driver: "json-file"|driver: "none"|' docker-compose.yml
+    docker compose up -d --force-recreate api >/dev/null 2>&1
+    echo "Fault applied: empty-logs"
+    echo "  api container is now using the 'none' log driver."
+    echo "  Try: docker compose logs api"
+    ;;
+  reset)
+    sed -i 's|^#DATABASE_URL=|DATABASE_URL=|' .env
+    sed -i 's|http_request_total|http_requests_total|g' queries/request_rate.sh
+    sed -i 's|PGPASSWORD="wrongpass"|PGPASSWORD="app"|' scripts/check_orders.sh
+    sed -i 's|driver: "none"|driver: "json-file"|' docker-compose.yml
+    docker compose up -d --force-recreate api >/dev/null 2>&1
+    echo "All faults reset. Stack is clean."
+    ;;
+  *)
+    usage
+    ;;
+esac
